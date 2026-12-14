@@ -6,6 +6,8 @@ import pl.clinic.reception.model.Summary;
 import pl.clinic.reception.system.DoctorSchedule;
 import pl.clinic.reception.system.PatientRegistry;
 
+import java.util.concurrent.CompletableFuture;
+
 public class Main {
 
     private static final PatientRegistry patients = new PatientRegistry();
@@ -15,12 +17,22 @@ public class Main {
         long start = System.nanoTime();
         String line = sequential("P1", "D1");
         System.out.println("PO KOLEI: " + line + " | " + millisSince(start) + " ms");
-    }
 
+        start = System.nanoTime();
+        line = parallel("P1", "D1").join();
+        System.out.println("RÓWNOLEGLE: " + line + " | " + millisSince(start) + " ms");
+    }
     static String sequential(String patientId, String doctorId) {
         Patient patient = patients.find(patientId);
         Doctor doctor = doctors.find(doctorId);
         return new Summary(patient, doctor).toLine();
+    }
+
+    static CompletableFuture<String> parallel(String patientId, String doctorId) {
+        CompletableFuture<Patient> patient = CompletableFuture.supplyAsync(() -> patients.find(patientId));
+        CompletableFuture<Doctor> doctor = CompletableFuture.supplyAsync(() -> doctors.find(doctorId));
+        return patient.thenCombine(doctor, Summary::new)
+                .thenApply(Summary::toLine);
     }
 
     private static long millisSince(long start) {
