@@ -14,14 +14,31 @@ public class Main {
     private static final DoctorSchedule doctors = new DoctorSchedule();
 
     public static void main(String[] args) {
+        showSequential();
+        showParallel();
+        showOverload();
+    }
+
+    private static void showSequential() {
         long start = System.nanoTime();
         String line = sequential("P1", "D1");
         System.out.println("PO KOLEI: " + line + " | " + millisSince(start) + " ms");
+    }
 
-        start = System.nanoTime();
-        line = parallel("P1", "D1").join();
+    private static void showParallel() {
+        long start = System.nanoTime();
+        String line = parallel("P1", "D1").join();
         System.out.println("RÓWNOLEGLE: " + line + " | " + millisSince(start) + " ms");
     }
+
+    private static void showOverload() {
+        for (int i = 1; i <= 2; i++) {
+            long start = System.nanoTime();
+            String line = parallel("P1", "D1").join();
+            System.out.println("AWARIA " + i + ": " + line + " | " + millisSince(start) + " ms");
+        }
+    }
+
     static String sequential(String patientId, String doctorId) {
         Patient patient = patients.find(patientId);
         Doctor doctor = doctors.find(doctorId);
@@ -30,7 +47,8 @@ public class Main {
 
     static CompletableFuture<String> parallel(String patientId, String doctorId) {
         CompletableFuture<Patient> patient = CompletableFuture.supplyAsync(() -> patients.find(patientId));
-        CompletableFuture<Doctor> doctor = CompletableFuture.supplyAsync(() -> doctors.find(doctorId));
+        CompletableFuture<Doctor> doctor = CompletableFuture.supplyAsync(() -> doctors.find(doctorId))
+                .exceptionally(e -> Doctor.unavailable(doctorId));
         return patient.thenCombine(doctor, Summary::new)
                 .thenApply(Summary::toLine);
     }
