@@ -7,6 +7,8 @@ import pl.clinic.reception.system.DoctorSchedule;
 import pl.clinic.reception.system.PatientRegistry;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class Main {
 
@@ -14,9 +16,14 @@ public class Main {
     private static final DoctorSchedule doctors = new DoctorSchedule();
 
     public static void main(String[] args) {
-        showSequential();
-        showParallel();
-        showOverload();
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        try {
+            showSequential();
+            showParallel(pool);
+            showOverload(pool);
+        } finally {
+            pool.shutdown();
+        }
     }
 
     private static void showSequential() {
@@ -25,16 +32,16 @@ public class Main {
         System.out.println("PO KOLEI: " + line + " | " + millisSince(start) + " ms");
     }
 
-    private static void showParallel() {
+    private static void showParallel(ExecutorService pool) {
         long start = System.nanoTime();
-        String line = parallel("P1", "D1").join();
+        String line = parallel("P1", "D1", pool).join();
         System.out.println("RÓWNOLEGLE: " + line + " | " + millisSince(start) + " ms");
     }
 
-    private static void showOverload() {
+    private static void showOverload(ExecutorService pool) {
         for (int i = 1; i <= 2; i++) {
             long start = System.nanoTime();
-            String line = parallel("P1", "D1").join();
+            String line = parallel("P1", "D1", pool).join();
             System.out.println("AWARIA " + i + ": " + line + " | " + millisSince(start) + " ms");
         }
     }
@@ -45,9 +52,9 @@ public class Main {
         return new Summary(patient, doctor).toLine();
     }
 
-    static CompletableFuture<String> parallel(String patientId, String doctorId) {
-        CompletableFuture<Patient> patient = CompletableFuture.supplyAsync(() -> patients.find(patientId));
-        CompletableFuture<Doctor> doctor = CompletableFuture.supplyAsync(() -> doctors.find(doctorId))
+    static CompletableFuture<String> parallel(String patientId, String doctorId, ExecutorService pool) {
+        CompletableFuture<Patient> patient = CompletableFuture.supplyAsync(() -> patients.find(patientId), pool);
+        CompletableFuture<Doctor> doctor = CompletableFuture.supplyAsync(() -> doctors.find(doctorId), pool)
                 .exceptionally(e -> Doctor.unavailable(doctorId));
         return patient.thenCombine(doctor, Summary::new)
                 .thenApply(Summary::toLine);
